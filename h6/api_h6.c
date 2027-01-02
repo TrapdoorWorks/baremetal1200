@@ -143,13 +143,6 @@ static int add_sorted(char *to, uint32_t room, uint32_t *used, const char *name)
 
 /* ---- the machine ---- */
 
-static void m_info(void *ctx, api_info_t *out)
-{
-    out->version = VERSION;
-    copy_text(out->config, h6_setup_name(), sizeof out->config);
-    out->stopped = h6_machine_stopped();
-}
-
 static int m_busy(void *ctx)
 {
     /* an upload over FTP counts too: a restart or a change of disk in the middle of it would leave the stick untidy */
@@ -444,6 +437,24 @@ static void say_field(text_t *t, const char *name, uint64_t n)
 {
     say(t, name);
     say_number(t, n);
+}
+
+static void m_info(void *ctx, api_info_t *out)
+{
+    net_status_t net;
+    text_t t = { out->address, sizeof out->address, 0 };
+
+    ns_status(&net);
+    out->version = VERSION;
+    out->build = H6_BUILD;
+    say_field(&t, "", net.ip >> 24);
+    say_field(&t, ".", net.ip >> 16 & 255);
+    say_field(&t, ".", net.ip >> 8 & 255);
+    say_field(&t, ".", net.ip & 255);
+    out->uptime_ms = net_time_ms();
+    out->log_end = h6_log_end();
+    copy_text(out->config, h6_setup_name(), sizeof out->config);
+    out->stopped = h6_machine_stopped();
 }
 
 static void m_status(void *ctx, char *to, uint32_t room)

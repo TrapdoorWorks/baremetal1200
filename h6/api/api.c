@@ -7,6 +7,9 @@
  *
  *   GET  /                            the web page (no password)
  *   GET  /v1/info
+ *   GET  /v1/log?from=N               the log as text, with developer=on; X-Log-End is the next N
+ *   PUT  /v1/restart                  as /v1/machine:linux
+ *                                     trapdoor and its apps answer these and /v1/screen alike: trapdoor's docs/web.md
  *   GET  /v1/settings                 what the screen's Machine tab has
  *   PUT  /v1/settings/NAME            timezone, hostname, ssid, passphrase, api, ftp, password; the body is the value
  *   PUT  /v1/machine:linux            exit to trapdoor (the name is from when it went to Linux)
@@ -386,12 +389,22 @@ static void call_info(api_t *a)
     api_info_t info;
     json_t j = json(a);
 
-    info.version = "";
-    info.config[0] = 0;
+    info.version = info.build = "";
+    info.config[0] = info.address[0] = 0;
     info.stopped = 0;
+    info.uptime_ms = info.log_end = 0;
     a->machine->info(a->ctx, &info);
-    raw(&j, "{\"product\":\"BareMetal1200\",\"version\":");
+    raw(&j, "{\"program\":\"BareMetal1200\",\"product\":\"BareMetal1200\",\"version\":");
     string(&j, info.version);
+    raw(&j, ",\"build\":");
+    string(&j, info.build);
+    raw(&j, ",\"address\":");
+    string(&j, info.address);
+    raw(&j, ",\"uptime_ms\":");
+    number(&j, info.uptime_ms);
+    raw(&j, ",\"log_end\":");
+    number(&j, info.log_end);
+    raw(&j, a->settings.developer ? ",\"can\":[\"screen\",\"log\",\"restart\"]" : ",\"can\":[\"screen\",\"restart\"]");
     raw(&j, ",\"config\":");
     string(&j, info.config);
     raw(&j, ",\"state\":");
@@ -986,6 +999,40 @@ static void call_log(api_t *a)
     send_json(a, &j);
 }
 
+/* the same as text, and all there is from there on */
+static void call_log_text(api_t *a)
+{
+    static const char name[] = "X-Log-End: ";
+    char extra[sizeof name + 12], digits[10];
+    uint32_t from = 0, first, n = 0, at = 0, d = 0;
+    api_info_t info;
+
+    _Static_assert(API_LOG_MOST <= API_OUT_ROOM, "the log does not fit");
+    if (query_number(a->http.query, "from", &from) < 0) {
+        reply(a, 400, "from= must be a number");
+        return;
+    }
+    info.log_end = 0;
+    a->machine->info(a->ctx, &info);
+    first = info.log_end;
+    if (from < info.log_end)            /* and not from a position that is yet to come */
+        n = a->machine->log_read(a->ctx, from, a->out, API_LOG_MOST, &first);
+    if (n > API_LOG_MOST)
+        n = API_LOG_MOST;
+    for (; name[at]; at++)
+        extra[at] = name[at];
+    first += n;
+    do
+        digits[d++] = (char)('0' + first % 10);
+    while (first /= 10);
+    while (d)
+        extra[at++] = digits[--d];
+    extra[at++] = '\r';
+    extra[at++] = '\n';
+    extra[at] = 0;
+    answer(a, 200, "text/plain; charset=iso-8859-1", extra, a->out, n, n);
+}
+
 static void call_status(api_t *a)
 {
     json_t j = json(a);
@@ -1142,6 +1189,10 @@ static void dispatch(api_t *a, uint32_t now_ms)
         call_drive(a, rest);
     else if (get && a->settings.developer && equal(path, "/v1/machine:readmem"))
         call_readmem(a);
+    else if (get && a->settings.developer && equal(path, "/v1/log"))
+        call_log_text(a);
+    else if (a->http.method == HTTP_PUT && equal(path, "/v1/restart"))
+        call_machine(a, "linux");
     else if (get && a->settings.developer && equal(path, "/v1/debug/log"))
         call_log(a);
     else if (get && a->settings.developer && equal(path, "/v1/debug/status"))

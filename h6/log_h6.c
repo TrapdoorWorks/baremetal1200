@@ -14,6 +14,11 @@ void h6_log_put(char c)
     ring[__atomic_fetch_add(&count, 1, __ATOMIC_RELAXED) % H6_LOG_SIZE] = c;
 }
 
+uint32_t h6_log_end(void)
+{
+    return __atomic_load_n(&count, __ATOMIC_RELAXED);
+}
+
 uint32_t h6_log_read(uint32_t from, char *out, uint32_t max, uint32_t *first)
 {
     uint32_t end = __atomic_load_n(&count, __ATOMIC_RELAXED);

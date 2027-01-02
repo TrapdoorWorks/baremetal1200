@@ -68,6 +68,10 @@ static void f_info(void *ctx, api_info_t *out)
 {
     CHECK(ctx == &fake);
     out->version = "0.1.0";
+    out->build = "b07786e6b891";
+    strcpy(out->address, "192.168.1.40");
+    out->uptime_ms = 81234;
+    out->log_end = 100 + 26;            /* LOG_FIRST and fake_log, below */
     strcpy(out->config, "A1200-Fast");
     out->stopped = fake.stopped;
 }
@@ -271,6 +275,7 @@ static int f_config_set_default(void *ctx, const char *name, char *err)
 }
 #define LOG_FIRST 100u                  /* what is older has been overwritten */
 static const char fake_log[] = "[H6] started\r\n\x01 quote \" \xe9\n";
+_Static_assert(sizeof fake_log - 1 == 26, "as f_info() says");
 static uint32_t f_log_read(void *ctx, uint32_t from, char *to, uint32_t room, uint32_t *first)
 {
     (void)ctx;
@@ -715,6 +720,9 @@ static void test_calls(void)
     CHECK(call("GET", "/v1/info") == 200);
     CHECK(HAS("\"product\":\"BareMetal1200\"") && HAS("\"state\":\"running\"") && HAS("\"config\":\"A1200-Fast\""));
     CHECK(!HAS("readmem"));
+    /* what trapdoor and its other apps say as well */
+    CHECK(HAS("\"program\":\"BareMetal1200\"") && HAS("\"build\":\"b07786e6b891\"") && HAS("\"address\":\"192.168.1.40\"") &&
+          HAS("\"uptime_ms\":81234") && HAS("\"log_end\":126") && HAS("\"can\":[\"screen\",\"restart\"]"));
 
     /* the page needs no password */
     send_with("GET", "/", 0, 0);
@@ -741,6 +749,11 @@ static void test_calls(void)
     CHECK(got.status == 403 && strcmp(set_name, "ftp"));
     CHECK(call("PUT", "/v1/machine:linux") == 200 && linux_asked == 1);
     CHECK(call("PUT", "/v1/machine:menu") == 200 && menus == 1 && linux_asked == 1);
+    CHECK(call("PUT", "/v1/restart") == 200 && linux_asked == 2);
+    CHECK(call("GET", "/v1/restart") == 404 && call("DELETE", "/v1/restart") == 404 && linux_asked == 2);
+    fake.busy = 1;
+    CHECK(call("PUT", "/v1/restart") == 409 && linux_asked == 2);
+    fake.busy = 0;
     CHECK(call("PUT", "/v1/floppies/My%20Disk:new") == 200 && !strcmp(disk_call, "new|My Disk||500"));
     CHECK(call("PUT", "/v1/floppies/a.adf:copy?to=b") == 200 && !strcmp(disk_call, "copy|a.adf|b|500"));
     CHECK(call("PUT", "/v1/floppies/a.adf:rename?to=c") == 200 && !strcmp(disk_call, "rename|a.adf|c|500"));
@@ -810,6 +823,7 @@ static void test_calls(void)
     CHECK(call("GET", "/v1/nothing") == 404);
     CHECK(call("GET", "/v1/machine:readmem?address=0&length=4") == 404);      /* not a developer */
     CHECK(call("GET", "/v1/debug/log?from=0") == 404);
+    CHECK(call("GET", "/v1/log") == 404);
     CHECK(call("GET", "/v1/debug/status") == 404);
 
     CHECK(call("GET", "/v1/drives") == 200);
@@ -892,7 +906,7 @@ static void test_calls(void)
         { "PUT", "/v1/drives/df0:remove" }, { "PUT", "/v1/drives/df0:remove?discard=1" },
         { "DELETE", "/v1/configs/A1200-Fast" }, { "PUT", "/v1/configs/A1200-Fast:start" },
         { "PUT", "/v1/configs/A1200-Fast:default" }, { "PUT", "/v1/configs/A1200-Fast:default?clear=1" },
-        { "PUT", "/v1/configs/A1200-Fast:rename?to=b" }, { "PUT", "/v1/settings/ftp" }, { "PUT", "/v1/machine:linux" },
+        { "PUT", "/v1/configs/A1200-Fast:rename?to=b" }, { "PUT", "/v1/settings/ftp" }, { "PUT", "/v1/machine:linux" }, { "PUT", "/v1/restart" },
     };
     static fake_t before;
     memcpy(&before, &fake, sizeof fake);
@@ -1040,6 +1054,13 @@ static void test_developer(void)
     CHECK(call("GET", "/v1/debug/log?from=4294967296") == 400);
     CHECK(call("GET", "/v1/debug/log?from=x") == 400);
     CHECK(call("GET", "/v1/debug/log") == 200);
+    CHECK(call("GET", "/v1/info") == 200 && HAS("\"can\":[\"screen\",\"log\",\"restart\"]"));
+    CHECK(call("GET", "/v1/log") == 200 && got.body_length == 26 && HAS("[H6] started\r\n\x01 quote \" \xe9\n"));
+    CHECK(strstr(got.all, "X-Log-End: 126\r\n") && strstr(got.all, "Content-Type: text/plain"));
+    CHECK(call("GET", "/v1/log?from=124") == 200 && got.body_length == 2 && strstr(got.all, "X-Log-End: 126\r\n"));
+    CHECK(call("GET", "/v1/log?from=126") == 200 && got.body_length == 0 && strstr(got.all, "X-Log-End: 126\r\n"));
+    CHECK(call("GET", "/v1/log?from=4294967295") == 200 && got.body_length == 0);
+    CHECK(call("GET", "/v1/log?from=x") == 400 && call("GET", "/v1/log?from=4294967296") == 400);
 
     static const char *const good[] = { "address=0&length=1", "address=0x1000&length=65536", "length=4097&address=256",
                                         "address=0x1FFFFF&length=1" };
@@ -1225,7 +1246,7 @@ static void fuzz(int rounds)
             static const char *const methods[] = { "GET", "PUT", "DELETE" };
             static const char *const paths[] = {
                 "/v1/info", "/v1/drives", "/v1/configs", "/v1/configs/", "/v1/drives/df0:", "/v1/drives/df1:",
-                "/v1/machine:", "/v1/machine:readmem?address=", "/v1/debug/log?from=", "/v1/debug/status", "/",
+                "/v1/machine:", "/v1/machine:readmem?address=", "/v1/debug/log?from=", "/v1/debug/status", "/", "/v1/log?from=",
                 "/v1/drives/df1:mount?image=", "/v1/configs/A1200-Fast", "/v1/floppies",
             };
             n = snprintf(r, sizeof r, "%s %s", methods[random_to(3)], paths[random_to(sizeof paths / sizeof *paths)]);

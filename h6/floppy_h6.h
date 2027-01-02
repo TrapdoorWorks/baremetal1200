@@ -32,7 +32,13 @@ int h6_menu_address(uint32_t address[4]);
 /* the time server, once h6_menu_hostname() has been asked: "-" for none */
 const char *h6_menu_time_server(void);
 
-#define H6_VERSION  "0.1.0"
+/* H6_VERSION and H6_BUILD: build.sh writes them. The tests on a PC do without */
+#if __has_include("build_h6.h")
+#include "build_h6.h"
+#else
+#define H6_VERSION  "test"
+#define H6_BUILD    "test"
+#endif
 /* the name for net_config_t.hostname, read off the network settings at the first call with a stick in; */
 const char *h6_menu_hostname(void);
 /* and, defined there if at all, what is called when the name changes while the machine is up */

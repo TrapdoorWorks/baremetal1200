@@ -19,4 +19,7 @@ void h6_log_put(char c);
  */
 uint32_t h6_log_read(uint32_t from, char *out, uint32_t max, uint32_t *first);
 
+/* the position after the last character */
+uint32_t h6_log_end(void);
+
 #endif

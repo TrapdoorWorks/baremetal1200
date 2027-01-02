@@ -38,6 +38,7 @@
 #define API_SCREEN_W        1280u       /* of the picture on the TV */
 #define API_SCREEN_H        720u
 #define API_LOG_PIECE       4096u
+#define API_LOG_MOST        65536u      /* of one /v1/log: all that is kept */
 #define API_NAMES_ROOM      32768u
 #define API_OUT_ROOM        98304u
 #define API_REQUEST_MS      5000u       /* to send the request */
@@ -54,7 +55,9 @@
 #define API_CONFLICT    (-3)            /* 409: not possible now */
 
 typedef struct {
-    const char *version;
+    const char *version, *build;
+    char address[16];                   /* "192.168.1.40" */
+    uint32_t uptime_ms, log_end;        /* log_end: as from + what log_read() gives, at the end */
     char config[API_NAME_MAX + 1];      /* the configuration in use, "" with none */
     int stopped;                        /* 1: the settings screen holds the Amiga */
 } api_info_t;

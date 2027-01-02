@@ -61,6 +61,10 @@ Refused:
 - changing anything in `/THEA1200` (the stock system's) or `/trapdoor/boot` (it starts the machine)
 - moving or deleting the app's folder, or a folder it is in
 
+trapdoor and its apps answer a few calls alike: `GET /v1/info`, whose `can` says which of the others there are,
+`GET /v1/screen`, `GET /v1/log?from=N` (text; the `X-Log-End` header is the N for what comes after; here only with
+`developer=on`) and `PUT /v1/restart`, which ends in trapdoor's menu.
+
 `GET /v1/screen` answers what is on the TV now as a 1280 x 720 BMP (the Machine tab's **Screenshot**):
 
     curl -H "X-Password: your-password" http://a1200.local/v1/screen -o screen.bmp

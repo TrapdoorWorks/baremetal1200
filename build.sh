@@ -1,6 +1,7 @@
 #!/bin/sh
 # Build Emu68 for the H6. Meant for the GitHub build (or a throwaway checkout): it applies h6/emu68.patch to the Emu68
 # submodule and copies the H6 files into it.   usage: ./build.sh [output folder]
+# APP_VERSION: what it says its version is. Without it, the last release's with "+local".
 # Needs: cmake ninja device-tree-compiler xxd, gcc-15 and g++-15 for aarch64-linux-gnu and powerpc-linux-gnu.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
@@ -8,6 +9,11 @@ out=$(realpath -m "${1:-$here/out}")
 src=$here/Emu68
 git -C "$src" apply --reverse --check ../h6/emu68.patch 2>/dev/null || git -C "$src" apply ../h6/emu68.patch
 mkdir -p "$src/src/h6" && cp "$here"/h6/*.c "$here"/h6/*.h "$src/src/h6/"
+# which version and which sources this is: the screen and the web API say it
+version=${APP_VERSION:-$(tr -d '\r\n' < "$here/VERSION")+local}
+build_id=$(cd "$here" && find h6 aga/machine/core build.sh -type f | LC_ALL=C sort | xargs cat | sha256sum | cut -c1-12)
+printf '#define H6_VERSION "%s"\n#define H6_BUILD "%s"\n' "$version" "$build_id" > "$src/src/h6/build_h6.h"
+mkdir -p "$out" && echo "$build_id" > "$out/build-id.txt"
 rm -rf "$src/src/h6/net" "$src/src/h6/lwip" && cp -r "$here/h6/net" "$here/h6/lwip" "$src/src/h6/"
 rm -rf "$src/src/h6/api" && cp -r "$here/h6/api" "$src/src/h6/"
 rm -rf "$src/src/h6/ftp" && cp -r "$here/h6/ftp" "$src/src/h6/"

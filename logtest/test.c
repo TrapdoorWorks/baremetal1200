@@ -17,6 +17,7 @@ int main(void)
     assert(h6_log_read(2, out, 2, &first) == 2 && !memcmp(out, "ll", 2) && first == 2);
     assert(h6_log_read(5, out, sizeof out, &first) == 0 && first == 5);
     /* a position from before a restart, beyond the end: everything there is */
+    assert(h6_log_end() == 5);
     assert(h6_log_read(900, out, sizeof out, &first) == 5 && first == 0);
     for (uint32_t i = 0; i < H6_LOG_SIZE + 100; i++)
         h6_log_put((char)('a' + i % 26));

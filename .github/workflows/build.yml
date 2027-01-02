@@ -32,7 +32,9 @@ jobs:
           # Emu68 runs big-endian; Ubuntu ships the headers for little-endian only (Emu68's own build does this too)
           sudo cp /usr/aarch64-linux-gnu/include/gnu/stubs-lp64.h /usr/aarch64-linux-gnu/include/gnu/stubs-lp64_be.h
       - name: Build
-        run: sh build.sh
+        env:
+          RELEASE: ${{ inputs.version }}
+        run: APP_VERSION=${RELEASE:-$(cat VERSION)+${GITHUB_SHA::7}} sh build.sh
       - name: The 68000 test program
         run: sh m68k/build.sh
       # trapdoor starts it from the stick: the download unzips to trapdoor/apps/baremetal1200 on it. Whoever gets
