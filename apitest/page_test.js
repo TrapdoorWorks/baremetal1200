@@ -228,7 +228,7 @@ async function press(label, which = 0, root = ids.view) {
     await press("Restart A1200");
     assert(calls[0].method === "PUT" && calls[0].url === "/v1/machine:reboot");
 
-    /* the machine's settings: values go in the body, and a new password is used from then on */
+    /* the machine's settings: values go in the body. The password is set in trapdoor, and there is no field for it */
     const save = async (label, value) => {
         const row = ids.view.all((e) => e.tag === "div" && e.children[0] && e.children[0].textContent === label)[0];
         row.all((e) => e.tag === "input")[0].value = value;
@@ -248,8 +248,8 @@ async function press(label, which = 0, root = ids.view) {
     assert(buttons("Screenshot").length === 1);
     await press("Exit to trapdoor");
     assert(calls[0].url === "/v1/machine:linux");
-    await save("Password", "right");
-    assert(calls[0].url === "/v1/settings/password" && calls[0].body === "right");
+    const secret = ids.view.all((e) => e.tag === "div" && e.children[0] && e.children[0].textContent === "Password")[0];
+    assert(secret.all((e) => e.tag === "input" || e.tag === "button").length === 0 && /trapdoor/.test(secret.textContent));
 
     /* the drives on the Configs page: a list and an Eject to a drive, and no Floppies page */
     await press("Configs");

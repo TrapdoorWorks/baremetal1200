@@ -789,13 +789,13 @@ static void walk(int way)
 
 /* ---- the machine's own settings: its name on the network, and Wi-Fi ---- */
 
-enum { NAME_HOST = 7, NAME_SSID, NAME_PASS, NAME_ACCESS, NAME_IP, NAME_MASK, NAME_GATE, NAME_DNS };  /* naming, after the Hard files page's */
-enum { AT_ZONE, AT_HOST, AT_SSID, AT_PASS, AT_LEAVING, AT_API, AT_FTP, AT_ACCESS, AT_JOIN, AT_LEAVE, AT_ETHER, AT_AIR, AT_DETAILS, AT_SAVE, AT_SHUT,
+enum { NAME_HOST = 7, NAME_SSID, NAME_PASS, NAME_IP, NAME_MASK, NAME_GATE, NAME_DNS };  /* naming, after the Hard files page's */
+enum { AT_ZONE, AT_HOST, AT_SSID, AT_PASS, AT_LEAVING, AT_API, AT_FTP, AT_JOIN, AT_LEAVE, AT_ETHER, AT_AIR, AT_DETAILS, AT_SAVE, AT_SHUT,
        AT_AUTO, AT_MANUAL, AT_IP, AT_MASK, AT_GATE, AT_DNS,
        AT_SCAN, AT_UNSCAN, AT_LOG, AT_NET };         /* AT_NET and on: the rows of the list */
 #define AT_FORGET   (AT_NET + 100)              /* and on: the Forget beside a row */  /* what is marked, on the Machine or Network page */
 /* each page's, from the top down */
-static const uint8_t machine_rows[] = { AT_ZONE, AT_API, AT_FTP, AT_ACCESS, AT_HOST, AT_LEAVING };
+static const uint8_t machine_rows[] = { AT_ZONE, AT_API, AT_FTP, AT_HOST, AT_LEAVING };
 static const uint8_t network_rows[] = { AT_ETHER, AT_AIR, AT_SSID, AT_PASS, AT_SCAN, AT_JOIN, AT_LEAVE, AT_DETAILS,
                                         AT_AUTO, AT_MANUAL, AT_IP, AT_MASK, AT_GATE, AT_DNS };
 static int machine_cursor;
@@ -1228,23 +1228,6 @@ static void machine_accept(void)
             by_hand[what - NAME_IP][i] = typed[i];
         if (!network_write(host))
             h6_network_renamed();               /* start_h6.c: configured afresh */
-    } else if (what == NAME_ACCESS) {
-        uint8_t salt[H6_SALT];
-
-        if (n < H6_PASSWORD_LEAST) {
-            typed_why = "A password is 8 to 63 characters";
-            return;
-        }
-        naming = 0;
-        access_fresh();
-        new_salt(salt);
-        /* the first password turns the web page and API on, if neither switch has been touched */
-        if (!access_now.password.rounds && !access_now.api && !access_now.ftp)
-            access_now.api = 1;
-        h6_password_set(&access_now.password, typed, salt);
-        access_write();
-        for (int i = 0; i < (int)sizeof typed; i++)
-            typed[i] = 0;
     } else if (what == NAME_SSID || what == NAME_PASS) {
         if (what == NAME_PASS && n && n < 8) {
             typed_why = "A passphrase is 8 to 63 characters";
@@ -1403,7 +1386,7 @@ int h6_settings_set(const char *name, const char *value, char *err, uint32_t roo
     else if (same_text(name, "passphrase"))
         what = NAME_PASS, most = H6_WIFI_PASS_MOST;
     else if (same_text(name, "password"))
-        what = NAME_ACCESS, most = H6_WIFI_PASS_MOST;
+        return settings_no(err, room, "the password is set in trapdoor: Settings, Network", -1);
     else
         return settings_no(err, room, "no such setting", -1);
     if (n > most)
@@ -1608,13 +1591,11 @@ static void choose_machine(int which)
     }
     if (which == AT_API || which == AT_FTP)
         want_access = which;
-    else if (which == AT_ACCESS)
-        ask_machine(NAME_ACCESS);
     else
         ask_machine(NAME_HOST + which - AT_HOST);
 }
 
-/* switch the API or FTP over; without a password first there is nothing to switch */
+/* switch the API or FTP over. The password is set in trapdoor only */
 static void access_switch(int which)
 {
     if (access_fresh() && !access_bad)
@@ -5452,12 +5433,10 @@ static void draw_log(volatile uint32_t *tv)
 static void draw_typing(volatile uint32_t *tv)
 {
     static const char *const titles[] = { "Name on the network", "Wi-Fi network name (SSID)", "Wi-Fi passphrase",
-                                          "Password for the web page, API and FTP",
                                           "IP address", "Netmask", "Gateway", "DNS server" };
     static const char *const hints[] = {
         "Letters, digits and hyphens, up to 31. Empty: a1200", "Up to 32 characters. Empty: none",
         "8 to 63 characters. Empty: none",
-        "8 to 63 characters. Do not use one you use elsewhere: it is sent unencrypted",
         "Such as 192.168.1.50. Pick one your router does not hand out", "Usually 255.255.255.0",
         "Usually your router's address. Empty: none", "Often the same as the gateway. Empty: none"
     };
@@ -5470,7 +5449,7 @@ static void draw_typing(volatile uint32_t *tv)
     box(tv, x + 20, at + 56, 720, 54, FIELD, 1);
     if (typed_length) {
         char stars[sizeof typed];
-        int i = 0, secret = naming == NAME_PASS || naming == NAME_ACCESS;
+        int i = 0, secret = naming == NAME_PASS;
         for (; i < typed_length; i++)
             stars[i] = secret ? '*' : typed[i];
         stars[i] = 0;
@@ -5665,15 +5644,16 @@ static void draw_page(volatile uint32_t *tv)
             text(tv, x, BOX_Y + 281, 456, "Change the zone for summer time.", 0, FAINT, PANEL);
             text(tv, x, BOX_Y + 307, 456, "Left and Right change it too.", 0, FAINT, PANEL);
         }
-        /* the web page and API, FTP, and the one password of both */
+        /* the web page and API, and FTP. Their password is set in trapdoor */
         int right = BOX_X + 620, here = usb_h6_disk_sectors() != 0, set = access_now.password.rounds != 0;
         text(tv, right, BOX_Y + 100, 300, "Remote access", 1, here ? INK : FAINT, PANEL);
         button(tv, right, BOX_Y + 131, 128, access_now.api ? "Web/API: on" : "Web/API: off",
                machine_cursor == AT_API, MACHINE, AT_API);
         button(tv, right + 134, BOX_Y + 131, 90, access_now.ftp ? "FTP: on" : "FTP: off",
                machine_cursor == AT_FTP, MACHINE, AT_FTP);
-        button(tv, right, BOX_Y + 171, 224, set ? "Change password" : "Set password",
-               machine_cursor == AT_ACCESS, MACHINE, AT_ACCESS);
+        text(tv, right, BOX_Y + 169, 456, !here ? "" : set ? "Password: set in trapdoor" : "No password yet: set it in trapdoor.", 0,
+             set ? FAINT : INK, PANEL);
+        text(tv, right, BOX_Y + 193, 456, here ? "On or off for trapdoor and its apps alike." : "", 0, FAINT, PANEL);
         text(tv, right, BOX_Y + 228, 456, "Name on the network", 1, INK, PANEL);
         field(tv, right, BOX_Y + 259, 70, 380, 30, "Name", host, AT_HOST);
         text(tv, right, BOX_Y + 295, 456, "Sent to the router, which may know it by this.", 0, FAINT, PANEL);

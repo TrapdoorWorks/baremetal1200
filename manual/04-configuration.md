@@ -59,7 +59,7 @@ Across its top are five tabs:
 | Storage | hard drive and disk image files: new, copy, rename, delete, and drive checkpoints |
 | Floppies | disk images |
 | Network | the adapter, the Wi-Fi network and the address (see Networking) |
-| Machine | the clock's time zone, the machine's name on the network, remote access (web, API, FTP) and its password |
+| Machine | the clock's time zone, the machine's name on the network, remote access (web, API, FTP) |
 
 The **X** at the upper right, or Esc, goes back to the running Amiga. With no Amiga running it asks whether to return to
 trapdoor's menu.

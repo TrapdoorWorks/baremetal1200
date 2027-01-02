@@ -750,7 +750,7 @@ int main(int argc, char **argv)
     machine_page();
     picture("machine");
 
-    /* remote access: a switch with no password asks for one; the file holds a hash and not the password */
+    /* remote access: the switches work without a password, and keep the one that trapdoor has set */
     machine_page();
     key(DOWN, 0);                               /* Web/API */
     key(RETURN, 0);                             /* on without a password */
@@ -764,26 +764,29 @@ int main(int argc, char **argv)
         h6_access_parse(&got, a->data, a->size, 0);
         CHECK(!got.api && access_changes == 2);
     }
-    key(DOWN, 0), key(DOWN, 0), key(RETURN, 0);  /* Set password */
-    type_text("short");
-    key(RETURN, 0);
-    CHECK(access_changes == 2);
-    key(DEL, 0);
-    type_text("open sesame 1");
-    picture("password-typing");
-    key(RETURN, 0);
+    picture("no-password");
     {
         struct file *a = find("/trapdoor/config/network.txt", 0);
         static char text[H6_ACCESS_FILE + 1];
+        static const uint8_t salt[H6_SALT] = { 1, 2, 3 };
+        char why[96];
         h6_access_t got;
-        CHECK(a && a->size < H6_ACCESS_FILE && access_changes == 3);
+        /* the API cannot set it either, and says where */
+        CHECK(h6_settings_set("password", "open sesame 2", why, sizeof why) == -1 && strstr(why, "trapdoor"));
+        h6_access_parse(&got, a->data, a->size, 0);
+        CHECK(!got.password.rounds && access_changes == 2);
+        /* as trapdoor writes it, while the page is up */
+        CHECK(!h6_password_set(&got.password, "open sesame 1", salt));
+        a->size = h6_access_write(&got, (char *)a->data);
+        key(RETURN, 0);                         /* Web/API on */
+        CHECK(a->size < H6_ACCESS_FILE && access_changes == 3);
         memcpy(text, a->data, a->size);
         text[a->size] = 0;
         CHECK(strstr(text, "password-hash=sha256$") && !strstr(text, "open sesame"));
         h6_access_parse(&got, a->data, a->size, 0);
         CHECK(got.api && !got.ftp && h6_password_right(&got.password, "open sesame 1"));
         CHECK(!h6_password_right(&got.password, "open sesame 2"));
-        key(UP, 0), key(UP, 0), key(RETURN, 0);  /* Web/API off */
+        key(RETURN, 0);                         /* Web/API off */
         h6_access_parse(&got, a->data, a->size, 0);
         CHECK(!got.api && h6_password_right(&got.password, "open sesame 1") && access_changes == 4);
         key(DOWN, 0), key(RETURN, 0);           /* FTP on */
@@ -806,7 +809,7 @@ int main(int argc, char **argv)
 
     /* the name: Down to it, Return, the field emptied, typed */
     machine_page();
-    for (int i = 0; i < 4; i++)
+    for (int i = 0; i < 3; i++)
         key(DOWN, 0);                     /* the name */
     key(RETURN, 0);
     key(DEL, 0);

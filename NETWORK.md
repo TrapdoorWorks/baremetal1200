@@ -26,8 +26,9 @@ what speed. Unplugging the adapter or the cable and plugging it back in may not 
 
 ## Turning it on
 
-On the settings screen's Machine tab, under Remote access: **Set password** (8 to 63 characters), then switch **Web/API** and **FTP** on or
-off. The change takes effect at once. Without a password every API call is answered 401 and FTP refuses the login.
+Set a password in trapdoor: Settings, Network (8 to 64 characters). It is for trapdoor and all its apps, and is set only there. Then
+switch **Web/API** and **FTP** on or off, in trapdoor or on the settings screen's Machine tab: the switches count for all of them too, and
+here they take effect at once. Without a password every API call is answered 401 and FTP refuses the login.
 
 The network settings are in `/trapdoor/config/network.txt` and `/trapdoor/config/wifi.bin` on the stick, which trapdoor
 uses too: address, DNS, time server, time zone, Wi-Fi and password are set once for both. Settings in BareMetal1200's
@@ -139,7 +140,7 @@ far it is.
 
 `GET /v1/settings` answers with the time zone, name, Wi-Fi network and the Web/API and FTP switches; a passphrase or
 password is never given out. `PUT /v1/settings/NAME` sets `timezone` (minutes from UTC), `hostname`, `ssid`,
-`passphrase`, `api`, `ftp` or `password`, with the value as the body. `PUT /v1/machine:linux` exits to trapdoor, and `PUT /v1/machine:menu` opens or closes the menu
+`passphrase`, `api` or `ftp`, with the value as the body. The password is set in trapdoor. `PUT /v1/machine:linux` exits to trapdoor, and `PUT /v1/machine:menu` opens or closes the menu
 on the A1200's screen.
 
 ## A key for a program on your PC

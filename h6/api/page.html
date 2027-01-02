@@ -983,17 +983,12 @@ function zones() {
 }
 
 /* a line of a name, what it is now, and Save */
-function field(label, name, value, type, hint, then) {
+function field(label, name, value, type, hint) {
     var input = make("input", { type: type, placeholder: hint || "", maxLength: 63, autocomplete: "off" });
     input.value = value;
     return make("div", { className: "row" }, [make("label", { textContent: label }), input,
         button("Save", function () {
-            var typed = input.value;
-            act(setting(name, typed).then(function (said) {
-                if (then)
-                    then(typed);
-                return said;
-            }));
+            act(setting(name, input.value));
         })]);
 }
 
@@ -1014,10 +1009,8 @@ function drawMachineSettings() {
         toggle("Web page and API", "api", settings.api,
                "Turn the web page and API off?\nThis page stops working. Only the A1200's screen can turn it on again."),
         toggle("FTP", "ftp", settings.ftp, "Turn FTP off?"),
-        field("Password", "password", "", "password", "new password, 8 to 63 characters", function (typed) {
-            password = typed;
-            try { window.sessionStorage.setItem("password", typed); } catch (e) { /* kept in memory only */ }
-        })
+        make("div", { className: "row" }, [make("label", { textContent: "Password" }),
+            make("span", { className: "name faint", textContent: "set in trapdoor: Settings, Network" })])
     ]);
 }
 

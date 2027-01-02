@@ -43,7 +43,7 @@ const char *h6_menu_time_server(void);
 const char *h6_menu_hostname(void);
 /* and, defined there if at all, what is called when the name changes while the machine is up */
 void h6_network_renamed(void);
-/* the API or FTP was switched, or their password changed: the settings are saved (the start gives its own) */
+/* the API or FTP was switched: the settings are saved (the start gives its own) */
 void h6_access_changed(void);
 /* the Machine page's settings for the web page; the same checks and files as the screen's own */
 typedef struct {

@@ -382,18 +382,18 @@ try:
     a = api('PUT', '/v1/settings/timezone', b'-300')
     check('time zone saved', a[0] == 200 and b'"timezone":-300' in api('GET', '/v1/settings')[1], a)
     check('odd time zone refused', api('PUT', '/v1/settings/timezone', b'17')[0] == 400)
-    # disk images made, copied, renamed and deleted by the firmware
+    # disk images made, copied, renamed and deleted by the firmware. New ones are in /Amiga, and go by the whole path
     disks = lambda: json.loads(api('GET', '/v1/floppies')[1])['floppies']
     a = api('PUT', '/v1/floppies/Fresh:new')
-    check('new disk', a[0] == 200 and 'Fresh.adf' in disks(), a)
-    a = api('PUT', '/v1/floppies/Fresh.adf:copy?to=Second')
-    check('copied disk', a[0] == 200 and 'Second.adf' in disks(), a)
-    a = api('PUT', '/v1/floppies/Second.adf:rename?to=Third')
-    check('renamed disk', a[0] == 200 and 'Third.adf' in disks() and 'Second.adf' not in disks(), a)
+    check('new disk', a[0] == 200 and '/Amiga/floppies/Fresh.adf' in disks(), a)
+    a = api('PUT', '/v1/floppies/%2FAmiga%2Ffloppies%2FFresh.adf:copy?to=Second')
+    check('copied disk', a[0] == 200 and '/Amiga/floppies/Second.adf' in disks(), a)
+    a = api('PUT', '/v1/floppies/%2FAmiga%2Ffloppies%2FSecond.adf:rename?to=Third')
+    check('renamed disk', a[0] == 200 and '/Amiga/floppies/Third.adf' in disks() and '/Amiga/floppies/Second.adf' not in disks(), a)
     check('name in use refused', api('PUT', '/v1/floppies/Fresh:new')[0] == 409)
-    a = api('DELETE', '/v1/floppies/Third.adf')
-    check('deleted disk', a[0] == 200 and 'Third.adf' not in disks(), a)
-    check('no such disk', api('DELETE', '/v1/floppies/Third.adf')[0] == 404)
+    a = api('DELETE', '/v1/floppies/%2FAmiga%2Ffloppies%2FThird.adf')
+    check('deleted disk', a[0] == 200 and '/Amiga/floppies/Third.adf' not in disks(), a)
+    check('no such disk', api('DELETE', '/v1/floppies/%2FAmiga%2Ffloppies%2FThird.adf')[0] == 404)
     # a drive file made, copied, renamed and deleted: the long ones go on by themselves
     hards = lambda: json.loads(api('GET', '/v1/hardfiles')[1])['hardfiles']
     def written():
@@ -405,7 +405,7 @@ try:
         return 'still busy'
     a = api('PUT', '/v1/hardfiles/New.hdf:new?size=100')
     m = written()
-    check('new drive file', a[0] == 200 and m == 'Done.' and 'harddrives/New.hdf' in hards(), (a, m, hards()))
+    check('new drive file', a[0] == 200 and m == 'Done.' and '/Amiga/harddrives/New.hdf' in hards(), (a, m, hards()))
     time.sleep(1)
     a = api('PUT', '/v1/hardfiles/Small.hdf:copy?to=Twin')
     m = written()
@@ -415,7 +415,8 @@ try:
     check('renamed drive file', a[0] == 200 and 'harddrives/Other.hdf' in hards(), a)
     a = api('DELETE', '/v1/hardfiles/Other.hdf')
     check('deleted drive file', a[0] == 200 and 'harddrives/Other.hdf' not in hards(), a)
-    a = api('DELETE', '/v1/hardfiles/New.hdf')
+    a = api('DELETE', '/v1/hardfiles/%2FAmiga%2Fharddrives%2FNew.hdf')
+    check('deleted new drive file', a[0] == 200 and '/Amiga/harddrives/New.hdf' not in hards(), a)
     a = api('PUT', '/v1/hardfiles/Twin2.hdf:tovhd')
     check('nothing to convert', a[0] == 404, a)
     a = api('GET', '/v1/screen')
@@ -430,9 +431,7 @@ try:
     time.sleep(1)
     a = api('PUT', '/v1/settings/password', b'another one 2')
     time.sleep(1)
-    old = api('GET', '/v1/info')
-    PW = 'another one 2'
-    check('new password in force', a[0] == 200 and old[0] == 403 and api('GET', '/v1/info')[0] == 200, (a, old))
+    check('the password is set in trapdoor only', a[0] == 400 and b'trapdoor' in a[1] and api('GET', '/v1/info')[0] == 200, a)
 except Exception as e:
     import traceback
     traceback.print_exc()

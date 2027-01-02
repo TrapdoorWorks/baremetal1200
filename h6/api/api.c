@@ -11,7 +11,7 @@
  *   PUT  /v1/restart                  as /v1/machine:linux
  *                                     trapdoor and its apps answer these and /v1/screen alike: trapdoor's docs/web.md
  *   GET  /v1/settings                 what the screen's Machine tab has
- *   PUT  /v1/settings/NAME            timezone, hostname, ssid, passphrase, api, ftp, password; the body is the value
+ *   PUT  /v1/settings/NAME            timezone, hostname, ssid, passphrase, api, ftp; the body is the value
  *   PUT  /v1/machine:linux            exit to trapdoor (the name is from when it went to Linux)
  *   PUT  /v1/machine:menu             open or close the menu on the screen
  *   PUT  /v1/machine:reset, :reboot, :poweroff, :poweron
@@ -1146,7 +1146,7 @@ static void dispatch(api_t *a, uint32_t now_ms)
         return;
     }
     if (!a->settings.password.rounds && !a->settings.password.key_rounds) {
-        reply(a, 401, "no password set: set one on the settings screen's Machine tab");
+        reply(a, 401, "no password set: set one in trapdoor's settings, Network");
         return;
     }
     known = http_password(&a->gate, a->http.password, &a->settings.password, now_ms);
