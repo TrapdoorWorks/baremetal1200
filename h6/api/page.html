@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- SPDX-License-Identifier: GPL-2.0-only -->
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -111,6 +111,8 @@ var saved = null;
 var detail = 0;
 var page = "Configs";
 var logNext = 0, logText = "", logTimer = 0;
+var lookTimer = 0, away = 0;    /* away: how often in a row there was no answer */
+var other = "";             /* the program that answers in BareMetal1200's place */
 
 /* ---- the text of a .cfg file ---- */
 
@@ -170,6 +172,11 @@ function api(method, path, body) {
         var options = { method: method, headers: { "X-Password": unescape(encodeURIComponent(password)) }, cache: "no-store" };
         if (body !== undefined)
             options.body = body;
+        var stop = new AbortController(), timer = 0;
+        /* the A1200 may be gone in the middle of an answer */
+        if (method === "GET")
+            timer = window.setTimeout(function () { stop.abort(); }, path !== "/v1/info" ? 20000 : away ? 2000 : 6000);
+        options.signal = stop.signal;
         return fetch(path, options).then(function (response) {
             return response.json().then(function (data) {
                 if (response.ok)
@@ -178,7 +185,7 @@ function api(method, path, body) {
                 error.status = response.status;
                 throw error;
             });
-        });
+        }).finally(function () { window.clearTimeout(timer); });
     };
     var result = queue.then(run, run);
     queue = result.catch(function () {});
@@ -199,9 +206,76 @@ function orNone(promise, none) {
     });
 }
 
+/* another program has taken BareMetal1200's place, such as trapdoor: change to its page. With none to change to, say so.
+ * Its page is asked for only once */
+function follow(data) {
+    var name = data.program;
+    var none = new Error(name + " is running. It has no page of its own.");
+    away = 0;
+    if (other === name)
+        return Promise.reject(none);
+    return fetch("/", { cache: "no-store" }).then(function (response) {
+        if (response.status >= 500)
+            throw new Error("The A1200 is busy.");
+        if (response.ok && /^text\/html/.test(response.headers.get("Content-Type") || "")) {
+            window.location.reload();
+            return new Promise(function () {});
+        }
+        other = name;
+        throw none;
+    });
+}
+
+function isOther(data) {
+    return !!data.program && data.program !== "BareMetal1200";
+}
+
+/* every 5 seconds, and not while the page is hidden: is it still BareMetal1200 that answers? While nothing answers it asks
+ * twice a second, hidden or not: there is no Amiga to disturb then */
+function look() {
+    window.clearTimeout(lookTimer);
+    if (!info)
+        return Promise.resolve();
+    if (document.hidden && !away) {
+        lookLater(1000);
+        return Promise.resolve();
+    }
+    return api("GET", "/v1/info").then(function (data) {
+        var back = away || other;
+        if (isOther(data))
+            return follow(data);
+        away = 0;
+        other = "";
+        if (!back)
+            return;
+        logNext = 0;            /* the log begins again */
+        logText = "";
+        return refresh().then(function () {
+            say("The A1200 is back.");
+            draw();
+        });
+    }).catch(function (error) {
+        if (error.status === 403 || error.status === 401) {
+            say(error.message);
+            login();
+        } else if (other) {
+            say(error.message);
+        } else if (!error.status && ++away > 1) {
+            say("The A1200 does not answer. Trying again...");
+        }
+    }).then(function () { lookLater(away ? 500 : 5000); });
+}
+
+function lookLater(ms) {
+    window.clearTimeout(lookTimer);
+    lookTimer = window.setTimeout(look, ms);
+}
+
 function refresh() {
     noStick = false;
     return api("GET", "/v1/info").then(function (data) {
+        if (isOther(data))
+            return follow(data);
         info = data;
         return orNone(api("GET", "/v1/configs"), { configs: [] });
     }).then(function (data) {
@@ -413,33 +487,15 @@ function finish(keepOpen, keep) {
     }));
 }
 
-/* the whole A1200 restarts: ask first, then wait for it to answer again */
-function reboot() {
-    if (!window.confirm("Restart the whole A1200?\nBareMetal1200 starts again, and this page waits for it.\nWhat programs on the Amiga have not saved is lost."))
+/* the whole A1200 restarts, and comes back in trapdoor: ask first, then look() waits for it */
+function leave(verb, question) {
+    if (!window.confirm(question + "\nIt comes back in trapdoor's menu, and this page changes to trapdoor's.\nWhat programs on the Amiga have not saved is lost."))
         return;
     say("...");
-    api("PUT", "/v1/machine:reboot").then(function () {
+    api("PUT", "/v1/machine:" + verb).then(function () {
         say("Restarting: waiting for the A1200...");
-        var tries = 0;
-        var again = function () {
-            refresh().then(function () {
-                say("Restarted.");
-                draw();
-            }).catch(function (error) {
-                if (error.status === 403 || error.status === 401) {
-                    say(error.message);
-                    login();
-                } else if (++tries < 60) {
-                    window.setTimeout(again, 2000);
-                } else {
-                    say("No answer since the restart.");
-                }
-            });
-        };
-        /* the log begins again */
-        logNext = 0;
-        logText = "";
-        window.setTimeout(again, 5000);
+        away = 1;
+        lookLater(5000);
     }).catch(function (error) {
         say(error.message);
     });
@@ -840,6 +896,10 @@ function pollLog() {
     window.clearTimeout(logTimer);
     if (page !== "Log")
         return;
+    if (away || other) {            /* look() first finds out who answers */
+        logTimer = window.setTimeout(pollLog, 1000);
+        return;
+    }
     api("GET", "/v1/debug/log?from=" + logNext).then(function (data) {
         logNext = data.next;
         logText = (logText + data.text).slice(-60000);
@@ -901,11 +961,9 @@ function drawMachine() {
              "Opens or closes the settings menu on the A1200's screen."),
         line("Screenshot", screenshot, "Shows what is on the A1200's TV now."),
         shot ? make("a", { href: shot, download: "a1200.bmp", className: "shot" }, [make("img", { src: shot, alt: "The A1200's screen" })]) : null,
-        line("Restart A1200", reboot, "Restarts the whole machine, BareMetal1200 too. This page waits for it."),
-        line("Exit to trapdoor", function () {
-            if (window.confirm("Exit to trapdoor?\nThis page stops working until BareMetal1200 is started again."))
-                act(api("PUT", "/v1/machine:linux"), "Exiting to trapdoor.");
-        }, "The web page, API and FTP are BareMetal1200's: they are gone in trapdoor.")]);
+        line("Restart A1200", function () { leave("reboot", "Restart the whole A1200?"); }, "Restarts the whole machine, which comes back in trapdoor's menu."),
+        line("Exit to trapdoor", function () { leave("linux", "Exit to trapdoor?"); },
+             "This page changes to trapdoor's.")]);
     return make("section", {}, [box, settings ? drawMachineSettings() : null]);
 }
 
@@ -1074,6 +1132,7 @@ function start(entered) {
         try { window.sessionStorage.setItem("password", password); } catch (e) { /* kept in memory only */ }
         say("");
         draw();
+        lookLater(5000);
         /* for the drives' lists and Next disk */
         return loadFiles().then(draw);
     }).catch(function (error) {

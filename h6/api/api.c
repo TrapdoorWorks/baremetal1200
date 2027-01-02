@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: GPL-2.0-only
+ * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * The calls of the network API, as a state machine with no socket in it: api_receive() collects the request, api_step()
  * does one small piece of work, api_pull() gives what is to be sent. The machine is reached only through api_machine_t,

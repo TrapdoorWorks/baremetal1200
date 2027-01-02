@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: GPL-2.0-only
+ * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * The network API on the machine: the socket, and what api/api.c asks of the machine (api_machine_t). Everything here
  * runs in the machine's loop with the chips' lock held, so it never waits for the network and does one small piece of

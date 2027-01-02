@@ -86,7 +86,7 @@ While a file is being uploaded over FTP, changes from the web page and API are r
 
 BareMetal1200 does not come back by itself after a restart. **Exit to trapdoor**, at the lower right of
 every settings tab (and any restart), goes to trapdoor's menu; a trapdoor older than the one that added this waits for
-the power button first.
+the power button first. The web page then changes to trapdoor's by itself.
 
 ## Wi-Fi
 

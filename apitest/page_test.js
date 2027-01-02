@@ -33,7 +33,9 @@ const document = {
     createTextNode: (t) => { const e = new Element("#text"); e.text = t; return e; },
     getElementById: (id) => ids[id] || null
 };
+let reloads = 0;
 const window = {
+    location: { reload: () => { reloads++; } },
     sessionStorage: { getItem: () => "", setItem: () => {}, removeItem: () => {} },
     setTimeout: () => 0, clearTimeout: () => {}, confirm: () => true, prompt: () => "Copy"
 };
@@ -49,6 +51,13 @@ const machine = {
 async function fetch(url, options) {
     calls.push({ method: options.method, url, body: options.body });
     const answer = (status, data) => ({ ok: status === 200, status, json: async () => data });
+    if (machine.gone)
+        throw new TypeError("Failed to fetch");
+    if (url === "/")
+        return { ok: !!machine.page, status: machine.page ? 200 : 403,
+                 headers: { get: () => machine.page ? "text/html; charset=utf-8" : "application/json" } };
+    if (machine.other)
+        return url === "/v1/info" ? answer(200, { program: machine.other, errors: [] }) : answer(404, { errors: ["no such call"] });
     if (options.headers["X-Password"] !== "right")
         return answer(403, { errors: ["wrong or missing password"] });
     if (url === "/v1/info")
@@ -85,7 +94,7 @@ async function fetch(url, options) {
 }
 
 const page = new Function("document", "window", "fetch",
-    script + "\nreturn { start: start, parseConfig: parseConfig, formatConfig: formatConfig, nextDisk: nextDisk, " +
+    script + "\nreturn { start: start, look: look, parseConfig: parseConfig, formatConfig: formatConfig, nextDisk: nextDisk, " +
     "settings: function () { return edit; } };")(document, window, fetch);
 
 const settle = () => new Promise((r) => setTimeout(r, 20));
@@ -305,6 +314,33 @@ async function press(label, which = 0, root = ids.view) {
     calls.length = 0;
     await press("Checkpoint...");
     assert(calls[0].url === "/v1/drives/hd0:checkpoint?size=256");
+
+    /* another program in BareMetal1200's place. No answer: wait for one */
+    machine.gone = true;
+    await page.look();
+    await page.look();
+    assert(/does not answer/.test(ids.note.textContent) && reloads === 0);
+    /* one without a page is named, and its page asked for only once */
+    machine.gone = false;
+    machine.other = "BareMetal64";
+    calls.length = 0;
+    await page.look();
+    await page.look();
+    assert(/^BareMetal64 is running/.test(ids.note.textContent) && reloads === 0);
+    assert(calls.filter((c) => c.url === "/").length === 1);
+    /* BareMetal1200 again: everything is asked for anew */
+    machine.other = "";
+    await page.look();
+    assert(ids.note.textContent === "The A1200 is back." && buttons("Configs").length === 1);
+    calls.length = 0;
+    await page.look();
+    assert(calls.length === 1 && calls[0].url === "/v1/info");
+    /* trapdoor has a page: change to it. The page waits for that, so nothing comes after */
+    machine.other = "trapdoor";
+    machine.page = true;
+    page.look();
+    await settle();
+    assert(reloads === 1);
 
     console.log("page.html's script: ok");
 })().catch((e) => { console.error(e); process.exit(1); });

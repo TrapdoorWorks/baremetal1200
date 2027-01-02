@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: GPL-2.0-only
+ * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * The network API of BareMetal1200: one connection at a time, with no socket calls and no knowledge of the machine but
  * through api_machine_t. See api.c
